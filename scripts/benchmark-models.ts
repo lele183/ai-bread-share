@@ -5,9 +5,10 @@
  * Usage: npx tsx scripts/benchmark-models.ts
  *
  * Set the following environment variables to enable each provider:
- *   MISTRAL_API_KEY   — Mistral (mistral-small-latest or MISTRAL_MODEL)
+ *   MISTRAL_API_KEY   — Mistral (deepseek-v4-1-flash-1017 by default)
  *   OPENAI_API_KEY   — OpenAI (gpt-4o)
  *   ANTHROPIC_API_KEY — Anthropic (claude-sonnet-4-7)
+ * Set MISTRAL_MODEL to override the Mistral model.
  */
 
 import Anthropic from "@anthropic-ai/sdk";

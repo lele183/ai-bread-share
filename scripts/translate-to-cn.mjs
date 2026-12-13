@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Translate existing recipes to Chinese using Mistral.
+ * Translate existing recipes to Chinese using deepseek-v4-1-flash-1017 on Mistral.
+ * Set MISTRAL_MODEL to use a different model.
  * Run: SUPABASE_URL=... SUPABASE_SERVICE_KEY=... MISTRAL_API_KEY=... node scripts/translate-to-cn.mjs
  */
 

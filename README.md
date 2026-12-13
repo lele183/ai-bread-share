@@ -68,7 +68,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-Create an API key in [Mistral Studio](https://console.mistral.ai/) and set `MISTRAL_API_KEY` to enable recipe extraction. The extraction route, benchmark script, and translation script use `mistral-small-latest` at `https://api.mistral.ai/v1` by default. Set `MISTRAL_MODEL` or `MISTRAL_API_BASE` to override these defaults.
+Create an API key in [Mistral Studio](https://console.mistral.ai/) and set `MISTRAL_API_KEY` to enable recipe extraction. The extraction route, benchmark script, and translation script use DeepSeek V4.1 Flash (`deepseek-v4-1-flash-1017`), hosted by Mistral at `https://api.mistral.ai/v1`. Set `MISTRAL_MODEL` or `MISTRAL_API_BASE` to override these defaults.
 
 ### 4. Run locally
 
