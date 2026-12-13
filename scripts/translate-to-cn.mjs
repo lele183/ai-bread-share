@@ -1,46 +1,43 @@
 #!/usr/bin/env node
 /**
- * Translate existing recipes to Chinese using MiniMax API.
- * Run: SUPABASE_URL=... SUPABASE_SERVICE_KEY=... MINIMAX_API_KEY=... node scripts/translate-to-cn.mjs
+ * Translate existing recipes to Chinese using Mistral.
+ * Run: SUPABASE_URL=... SUPABASE_SERVICE_KEY=... MISTRAL_API_KEY=... node scripts/translate-to-cn.mjs
  */
 
-const { createClient } = require("@supabase/supabase-js");
+import { createClient } from "@supabase/supabase-js";
+import { completeMistralChat, getMistralConfig } from "../lib/mistral.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
-const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY;
-const MINIMAX_API_HOST = process.env.MINIMAX_API_HOST || "https://api.minimaxi.com";
+const mistral = getMistralConfig(process.env);
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
   console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_KEY");
   process.exit(1);
 }
 
+if (!mistral.apiKey) {
+  console.error("Missing MISTRAL_API_KEY");
+  process.exit(1);
+}
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
-async function translateToCN(text) {
+async function translateToCN(config, text) {
   if (!text || text.trim().length < 3) return null;
   try {
-    const res = await fetch(`${MINIMAX_API_HOST}/v1/text/chatcompletion_v2`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${MINIMAX_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "MiniMax-Text-01",
-        messages: [
-          {
-            role: "system",
-            content: "Translate to Simplified Chinese. Preserve all recipe formatting, measurements, temperatures, and technical terms. Only return the translation."
-          },
-          { role: "user", content: text }
-        ],
-        max_tokens: 2048,
-      }),
+    const completion = await completeMistralChat(config, {
+      messages: [
+        {
+          role: "system",
+          content: "Translate to Simplified Chinese. Preserve all recipe formatting, measurements, temperatures, and technical terms. Only return the translation."
+        },
+        { role: "user", content: text }
+      ],
+      maxTokens: 2048,
+      jsonMode: false,
     });
-    const data = await res.json();
-    return data.choices?.[0]?.message?.content?.trim() || null;
+    return completion.text;
   } catch (err) {
     console.error("Translation error:", err.message);
     return null;
@@ -62,7 +59,7 @@ async function main() {
 
   for (const r of (recipes || [])) {
     const [titleCn, descCn] = await Promise.all([
-      translateToCN(r.title), translateToCN(r.description)
+      translateToCN(mistral, r.title), translateToCN(mistral, r.description)
     ]);
     if (titleCn || descCn) {
       await supabase.from("recipes").update({
@@ -76,8 +73,8 @@ async function main() {
 
   for (const b of (branches || [])) {
     const [titleCn, descCn, recipeCn, notesCn] = await Promise.all([
-      translateToCN(b.title), translateToCN(b.description),
-      translateToCN(b.final_recipe), translateToCN(b.notes)
+      translateToCN(mistral, b.title), translateToCN(mistral, b.description),
+      translateToCN(mistral, b.final_recipe), translateToCN(mistral, b.notes)
     ]);
     const updates = {};
     if (titleCn) updates.title_cn = titleCn;

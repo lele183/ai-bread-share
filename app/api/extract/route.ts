@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
-
-const client = new Anthropic({
-  baseURL: "https://api.minimaxi.com/anthropic",
-  apiKey: process.env.MINIMAX_API_KEY!,
-});
+import { completeMistralChat, getMistralConfig } from "@/lib/mistral.mjs";
 
 const EXTRACTION_PROMPT = `You are a baker and AI recipe analyst. Given a chat history between a user and an AI about making bread, your job is to extract all recipes — grouped by distinct bread type.
 
@@ -80,39 +75,32 @@ Rules:
 - branches: title should distinguish iteration (size, ingredient change). notes describe what changed. final_recipe is per-branch
 - Return 1-5 recipe entries. Each recipe can have 1-4 branches. Maximum 8 branches total across all recipes.
 - Return ONLY the JSON object. No code fences, no preamble, no explanation.
-- All keys must be double-quoted strings.
-
-Chat history follows:
-`;
+- All keys must be double-quoted strings.`;
 
 export async function POST(req: NextRequest) {
-  if (!process.env.MINIMAX_API_KEY) {
-    return NextResponse.json({ error: "MINIMAX_API_KEY not configured" }, { status: 500 });
+  const config = getMistralConfig(process.env);
+  if (!config.apiKey) {
+    return NextResponse.json({ error: "MISTRAL_API_KEY not configured" }, { status: 500 });
   }
 
   const { chat_history } = await req.json();
 
-  if (!chat_history || chat_history.trim().length < 50) {
+  if (typeof chat_history !== "string" || chat_history.trim().length < 50) {
     return NextResponse.json({ error: "Chat history too short to extract a recipe" }, { status: 400 });
   }
 
   try {
-    const message = await client.messages.create({
-      model: "MiniMax-M2.7",
-      max_tokens: 8000,
+    const { text } = await completeMistralChat(config, {
+      maxTokens: 8000,
+      jsonMode: true,
       messages: [
-        {
-          role: "user",
-          content: EXTRACTION_PROMPT + chat_history,
-        },
+        { role: "system", content: EXTRACTION_PROMPT },
+        { role: "user", content: chat_history },
       ],
     });
 
-    const textBlock = message.content.find((block) => block.type === "text");
-    const raw = textBlock?.type === "text" ? textBlock.text.trim() : "";
-
     // Strip any markdown code fences
-    const jsonStr = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+    const jsonStr = text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
 
     let parsed = JSON.parse(jsonStr);
 
@@ -161,8 +149,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ recipes });
-  } catch (err: any) {
-    console.error("Extraction failed:", err?.message);
-    return NextResponse.json({ error: "Extraction failed. Check MINIMAX_API_KEY." }, { status: 500 });
+  } catch (err) {
+    console.error("Extraction failed:", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Extraction failed. Check MISTRAL_API_KEY." }, { status: 500 });
   }
 }

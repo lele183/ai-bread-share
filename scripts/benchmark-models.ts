@@ -4,14 +4,15 @@
  *
  * Usage: npx tsx scripts/benchmark-models.ts
  *
- * Add API keys to .env.local to enable each model:
- *   MINIMAX_API_KEY  — MiniMax (MiniMax-M2)
+ * Set the following environment variables to enable each provider:
+ *   MISTRAL_API_KEY   — Mistral (mistral-small-latest or MISTRAL_MODEL)
  *   OPENAI_API_KEY   — OpenAI (gpt-4o)
  *   ANTHROPIC_API_KEY — Anthropic (claude-sonnet-4-7)
  */
 
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
+import { completeMistralChat, getMistralConfig } from "../lib/mistral.mjs";
 
 const EXTRACTION_PROMPT = `You are a baker and AI recipe analyst. Given a chat history between a user and an AI about making bread, your job is to extract all recipes — grouped by distinct bread type.
 
@@ -57,24 +58,19 @@ function scoreResult(r: ModelResult): number {
   return score;
 }
 
-async function runMiniMax(chatHistory: string): Promise<ModelResult> {
+async function runMistral(chatHistory: string): Promise<ModelResult> {
+  const config = getMistralConfig(process.env);
+  const { model } = config;
   const start = Date.now();
   try {
-    const client = new Anthropic({
-      baseURL: "https://api.minimaxi.com/anthropic",
-      apiKey: process.env.MINIMAX_API_KEY!,
-    });
-    const msg = await client.messages.create({
-      model: "MiniMax-M2",
-      max_tokens: 8000,
+    const { text, tokensUsed } = await completeMistralChat(config, {
+      maxTokens: 8000,
+      jsonMode: true,
       messages: [{ role: "user", content: EXTRACTION_PROMPT + chatHistory }],
     });
-    const text = msg.content.find((b) => b.type === "text")?.type === "text"
-      ? (msg.content.find((b) => b.type === "text") as any).text
-      : "";
     const parsed = JSON.parse(text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim());
     return {
-      model: "MiniMax-M2",
+      model,
       recipesFound: Array.isArray(parsed.recipes) ? parsed.recipes.length : 0,
       totalBranches: Array.isArray(parsed.recipes) ? parsed.recipes.reduce((s: number, r: any) => s + (Array.isArray(r.branches) ? r.branches.length : 0), 0) : 0,
       hasEn: Array.isArray(parsed.recipes) && parsed.recipes.every((r: any) => r.title_en),
@@ -83,10 +79,11 @@ async function runMiniMax(chatHistory: string): Promise<ModelResult> {
       hasDescription: Array.isArray(parsed.recipes) && parsed.recipes.every((r: any) => r.description_en),
       hasNotes: Array.isArray(parsed.recipes) && parsed.recipes.some((r: any) => r.branches?.some((b: any) => b.notes_en)),
       durationMs: Date.now() - start,
+      tokensUsed,
       rawOutput: text.slice(0, 200),
     };
-  } catch (e: any) {
-    return { model: "MiniMax-M2", recipesFound: 0, totalBranches: 0, hasEn: false, hasCn: false, hasTags: false, hasDescription: false, hasNotes: false, durationMs: Date.now() - start, error: e.message };
+  } catch (err) {
+    return { model, recipesFound: 0, totalBranches: 0, hasEn: false, hasCn: false, hasTags: false, hasDescription: false, hasNotes: false, durationMs: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -192,7 +189,7 @@ async function main() {
   console.log();
 
   const results = await Promise.all([
-    runMiniMax(SAMPLE_CHAT),
+    runMistral(SAMPLE_CHAT),
     runOpenAI(SAMPLE_CHAT),
     runAnthropic(SAMPLE_CHAT),
   ]);
